@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BoockMan Pro - Final Purity v14.0</title>
+    <style>
+        :root { 
+            --bg: #1a1614; --panel: #26211e; --accent: #f59e0b; --text: #e7e5e4;
+            --border: #3c3633; --card-bg: #1a1614;
+            --main-font: sans-serif; --global-size: 16px;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            background: var(--bg); color: var(--text); 
+            font-family: var(--main-font); font-size: var(--global-size);
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden; 
+        }
+        .app-header {
+            padding: 0.75rem 1rem; background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+            z-index: 50;
+        }
+        .logo-section { display: flex; align-items: center; gap: 1rem; min-width: fit-content; }
+        .logo-text { color: var(--accent); font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 1.2rem; }
+        .search-area { flex-grow: 1; max-width: 30rem; }
+        .search-container { position: relative; display: flex; align-items: center; }
+        #activeTagName {
+            position: absolute; left: 8px; z-index: 10;
+            background: rgba(245, 158, 11, 0.15); color: var(--accent);
+            padding: 2px 10px; border-radius: 6px; font-size: 0.7em; font-weight: 800;
+            border: 1px solid rgba(245, 158, 11, 0.3); text-transform: uppercase;
+            pointer-events: none; white-space: nowrap;
+        }
+        #searchInput {
+            width: 100%; background: rgba(0,0,0,0.5); border: 1px solid var(--border);
+            border-radius: 10px; outline: none; padding: 10px 15px; color: #fff;
+        }
+        main { flex-grow: 1; display: flex; overflow: hidden; }
+        .content-section { flex-grow: 1; overflow-y: auto; padding: 1.5rem; }
+        .sidebar { width: 250px; background: var(--panel); border-left: 1px solid var(--border); padding: 1rem; overflow-y: auto; }
+        .bookmark-list { max-width: 56rem; margin: 0 auto; }
+        .bookmark-card { 
+            transition: transform 0.2s, opacity 0.2s; border: 1px solid #2c2622; margin-bottom: 0.5rem; 
+            border-radius: 0.75rem; display: flex; align-items: center; 
+            justify-content: space-between; padding: 1rem; background: var(--card-bg); cursor: pointer; 
+        }
+        .selected-row { border: 2px solid var(--accent) !important; background: rgba(245, 158, 11, 0.05) !important; }
+        .nav-btn { background: var(--panel); border: 1px solid var(--border); color: var(--accent); cursor: pointer; border-radius: 6px; padding: 4px 12px; font-size: 0.8rem; }
+        .nav-btn:hover { background: var(--accent); color: #000; }
+        .action-btn { background: #d97706; color: #000; padding: 0.5rem 1rem; border-radius: 0.5rem; font-weight: bold; border: none; cursor: pointer; }
+        select { background: var(--bg); color: var(--accent); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; outline: none; }
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; z-index: 100; }
+        .modal-content { background: var(--panel); width: 400px; padding: 2rem; border-radius: 1rem; border: 1px solid var(--accent); }
+        .modal-input { width: 100%; margin-bottom: 1rem; background: #000; border: 1px solid var(--border); color: #fff; padding: 12px; border-radius: 6px; outline: none; }
+        .hidden { display: none !important; }
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+        .tag-badge { font-size: 0.6rem; color: var(--accent); font-weight: bold; margin-right: 6px; }
+    </style>
+</head>
+<body>
+    <header class="app-header">
+        <div class="logo-section">
+            <h1 class="logo-text">BoockMan 14</h1>
+            <select id="fontFamily" onchange="window.updateStyles()">
+                <option value="sans-serif">Sans</option>
+                <option value="serif">Serif</option>
+                <option value="monospace">Mono</option>
+            </select>
+            <select id="fontSize" onchange="window.updateStyles()">
+                <option value="14px">14</option>
+                <option value="16px" selected>16</option>
+                <option value="18px">18</option>
+            </select>
+            <div style="display: flex; gap: 4px;">
+                <button class="nav-btn" onclick="window.movePosition(-1)">▲</button>
+                <button class="nav-btn" onclick="window.movePosition(1)">▼</button>
+            </div>
+        </div>
+        <div class="search-area">
+            <div class="search-container">
+                <div id="activeTagName">ALL</div>
+                <input type="text" id="searchInput" oninput="window.performSearch()" placeholder="Поиск в архиве...">
+            </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <button class="action-btn" onclick="window.openAddModal()">ADD</button>
+            <button class="nav-btn" onclick="document.getElementById('importFile').click()">IMPORT</button>
+            <input type="file" id="importFile" class="hidden" onchange="window.importText(this)">
+            <button class="nav-btn" style="border:none;" onclick="window.exportToJSON()">BACKUP</button>
+        </div>
+    </header>
+
+    <main>
+        <section class="content-section custom-scroll">
+            <div id="bookmarkList" class="bookmark-list"></div>
+        </section>
+        <aside class="sidebar custom-scroll">
+            <div id="tagsPanel" style="display: flex; flex-direction: column; gap: 4px;"></div>
+        </aside>
+    </main>
+
+    <div id="addModal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <h2 style="color: var(--accent); font-weight: 900; margin-bottom: 1.5rem; text-transform: uppercase;">Запись</h2>
+            <input type="text" id="addUrl" class="modal-input" placeholder="URL-адрес">
+            <input type="text" id="addName" class="modal-input" placeholder="Название">
+            <input type="text" id="addTags" class="modal-input" placeholder="Теги через пробел" list="tagsSuggestions">
+            <datalist id="tagsSuggestions"></datalist>
+            <div style="display: flex; justify-content: flex-end; gap: 1rem;">
+                <button onclick="window.closeAddModal()" style="color: #666; background: none; border: none; cursor: pointer; font-weight: bold;">ОТМЕНА</button>
+                <button onclick="window.saveBookmark()" class="action-btn">СОХРАНИТЬ</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    (() => {
+        let bookmarks = JSON.parse(localStorage.getItem('boockman_v5.6')) || [];
+        let selectedId = null;
+        let activeTag = '';
+        const $ = (id) => document.getElementById(id);
+
+        const save = () => {
+            localStorage.setItem('boockman_v5.6', JSON.stringify(bookmarks));
+            window.updateTagDatalist();
+        };
+
+        window.visitUrl = (url) => {
+            let target = url.trim();
+            if (!/^(https?|file):\/\//i.test(target)) target = 'https://' + target;
+            const a = document.createElement('a');
+            a.href = target; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            a.click();
+        };
+
+        window.updateStyles = () => {
+            document.documentElement.style.setProperty('--main-font', $('fontFamily').value);
+            document.documentElement.style.setProperty('--global-size', $('fontSize').value);
+        };
+
+        window.updateTagDatalist = () => {
+            const tags = new Set();
+            bookmarks.forEach(b => b.tags.forEach(t => tags.add(t)));
+            $('tagsSuggestions').innerHTML = Array.from(tags).sort().map(t => `<option value="${t}">`).join('');
+        };
+
+        window.selectRow = (id) => {
+            selectedId = id;
+            document.querySelectorAll('.bookmark-card').forEach(card => {
+                card.classList.toggle('selected-row', card.getAttribute('data-id') === id);
+            });
+        };
+
+        const syncSearchPadding = () => {
+            requestAnimationFrame(() => {
+                const tagEl = $('activeTagName');
+                const searchInput = $('searchInput');
+                const width = tagEl.getBoundingClientRect().width;
+                searchInput.style.paddingLeft = (width + 25) + 'px';
+            });
+        };
+
+        window.performSearch = () => {
+            const q = $('searchInput').value.toLowerCase();
+            let filtered = activeTag ? bookmarks.filter(b => b.tags.includes(activeTag)) : bookmarks;
+            if (q) filtered = filtered.filter(b => b.name.toLowerCase().includes(q) || b.url.toLowerCase().includes(q));
+            
+            $('bookmarkList').innerHTML = filtered.map(bm => `
+                <div class="bookmark-card ${selectedId === bm.id ? 'selected-row' : ''}" 
+                     data-id="${bm.id}" onclick="window.selectRow('${bm.id}')" 
+                     ondblclick="window.visitUrl('${bm.url.replace(/'/g, "\\'")}')">
+                    <div style="overflow:hidden; flex-grow:1">
+                        <div style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${bm.name}</div>
+                        <div style="font-size:0.75rem; color:#78350f; font-family:monospace; opacity:0.8;">${bm.url}</div>
+                        <div style="display:flex; flex-wrap:wrap; margin-top:4px">
+                            ${bm.tags.map(t => `<span class="tag-badge">${t}</span>`).join('')}
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:10px; margin-left:10px">
+                        <button onclick="event.stopPropagation(); window.openAddModal('${bm.id}')" style="background:none; border:none; cursor:pointer;">✏️</button>
+                        <button onclick="event.stopPropagation(); window.deleteBookmark('${bm.id}')" style="background:none; border:none; cursor:pointer;">🗑️</button>
+                    </div>
+                </div>`).join('');
+            renderTags();
+            syncSearchPadding();
+        };
+
+        const renderTags = () => {
+            const counts = {};
+            bookmarks.forEach(bm => bm.tags.forEach(t => counts[t] = (counts[t] || 0) + 1));
+            $('tagsPanel').innerHTML = `<button onclick="window.setSearchTag('')" style="color:#92400e; font-weight:bold; background:none; border:none; cursor:pointer; text-align:left; padding:8px;"># ВСЕ ЗАКЛАДКИ</button>` + 
+                Object.entries(counts).sort((a,b) => b[1]-a[1]).map(([t, c]) => `
+                    <button onclick="window.setSearchTag('${t}')" style="display:flex; justify-content:space-between; cursor:pointer; padding:8px; border-radius:8px; border:none; background:none; color:var(--accent); ${activeTag === t ? 'background:rgba(245,158,11,0.1); font-weight:bold;' : ''}">
+                        <span>${t}</span><span>${c}</span>
+                    </button>`).join('');
+        };
+
+        window.setSearchTag = (tag) => {
+            activeTag = tag;
+            $('activeTagName').textContent = tag ? tag.replace('#','') : 'ALL';
+            window.performSearch();
+        };
+
+        window.movePosition = (dir) => {
+            if (!selectedId) return;
+            const list = $('bookmarkList');
+            const currentEl = list.querySelector(`[data-id="${selectedId}"]`);
+            if (!currentEl) return;
+            const targetEl = (dir === -1) ? currentEl.previousElementSibling : currentEl.nextElementSibling;
+            if (targetEl && targetEl.classList.contains('bookmark-card')) {
+                if (dir === -1) list.insertBefore(currentEl, targetEl);
+                else list.insertBefore(targetEl, currentEl);
+                const id1 = currentEl.getAttribute('data-id');
+                const id2 = targetEl.getAttribute('data-id');
+                const idx1 = bookmarks.findIndex(b => b.id === id1);
+                const idx2 = bookmarks.findIndex(b => b.id === id2);
+                [bookmarks[idx1], bookmarks[idx2]] = [bookmarks[idx2], bookmarks[idx1]];
+                localStorage.setItem('boockman_v5.6', JSON.stringify(bookmarks));
+                currentEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        };
+
+        window.openAddModal = (id = null) => {
+            window.updateTagDatalist();
+            if(id) {
+                const bm = bookmarks.find(b => b.id === id);
+                $('addName').value = bm.name; $('addUrl').value = bm.url; $('addTags').value = bm.tags.join(' ');
+                window.editingId = id;
+            } else {
+                $('addName').value = ''; $('addUrl').value = ''; $('addTags').value = '';
+                window.editingId = null;
+            }
+            $('addModal').classList.remove('hidden');
+        };
+
+        window.closeAddModal = () => $('addModal').classList.add('hidden');
+
+        window.saveBookmark = () => {
+            const url = $('addUrl').value.trim();
+            const name = $('addName').value.trim() || url;
+            const tags = $('addTags').value.split(/\s+/).filter(t => t).map(t => t.startsWith('#') ? t : '#'+t);
+            if (!url) return;
+            if (window.editingId) {
+                const i = bookmarks.findIndex(b => b.id === window.editingId);
+                bookmarks[i] = { ...bookmarks[i], name, url, tags };
+            } else {
+                bookmarks.push({ id: 'bm_'+Date.now(), name, url, tags });
+            }
+            save(); window.performSearch(); window.closeAddModal();
+        };
+
+        window.deleteBookmark = (id) => { if(confirm('Удалить?')) { bookmarks = bookmarks.filter(b => b.id !== id); save(); window.performSearch(); } };
+
+        window.importText = (input) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const raw = e.target.result.trim();
+                if (raw.startsWith('[') || raw.startsWith('{')) {
+                    const json = JSON.parse(raw);
+                    bookmarks = Array.isArray(json) ? json : (json.bookmarks || bookmarks);
+                } else {
+                    const lines = raw.split(/\n/).filter(l => l.trim());
+                    lines.forEach(line => {
+                        const words = line.split(/\s+/);
+                        const urlIdx = words.findIndex(w => w.startsWith('http') || w.startsWith('file://'));
+                        if (urlIdx !== -1) {
+                            bookmarks.push({ id: 'bm_'+Math.random().toString(36).substr(2,9), name: words.slice(0, urlIdx).join(' ') || words[urlIdx], url: words[urlIdx], tags: words.filter(w => w.startsWith('#')) });
+                        }
+                    });
+                }
+                save(); window.performSearch();
+            };
+            if(input.files[0]) reader.readAsText(input.files[0]);
+        };
+
+        window.exportToJSON = () => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(bookmarks, null, 2)], {type: 'application/json'}));
+            a.download = 'boockman_v5.6.json'; a.click();
+        };
+
+        window.updateTagDatalist();
+        window.performSearch();
+        window.updateStyles();
+    })();
+</script>
+</body>
+</html>
